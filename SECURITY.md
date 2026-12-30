@@ -1,0 +1,2 @@
+# Security
+The workbench analyzes JSON text without executing API calls or fetching references. Do not share confidential contracts, credentials or reports. Reports may include paths and names from source files. For security concerns use GitHub private vulnerability reporting if enabled or a public issue containing only non-sensitive reproduction details. This experimental project is not a security scanner.
