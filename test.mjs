@@ -39,6 +39,30 @@ test('request type widens integer to number',()=>assert.ok(has(s({type:'integer'
 test('response type expands integer to number',()=>assert.ok(has(s({type:'integer'},{type:'number'},'response'),'schema-type','breaking')));
 test('response nullable introduced',()=>assert.ok(has(s({type:'string'},{type:'string',nullable:true},'response'),'schema-type','breaking')));
 test('nested array schema type checked',()=>assert.ok(has(s({type:'array',items:{type:'string'}},{type:'array',items:{type:'integer'}},'response'),'schema-type','breaking')));
+const nested31=(item,dir)=>{
+  const schema={type:'array',items:{type:'array',items:{$ref:'#/components/schemas/Cell'}}};
+  return {...api({'/grid':{post:op(schemaOp(schema,dir))}}),openapi:'3.1.0',components:{schemas:{Cell:item}}};
+};
+for(const dir of ['request','response']){
+  test('OpenAPI 3.1 nullable union in referenced nested array items: '+dir,()=>{
+    const plain=nested31({type:'string'},dir),nullable=nested31({type:['string','null']},dir);
+    const [before,after]=dir==='request'?[nullable,plain]:[plain,nullable];
+    const change=r(before,after);
+    assert.equal(change.findings.length,1);
+    assert.ok(has(change,'schema-type','breaking'));
+    assert.ok(change.findings[0].location.endsWith('/items/items'));
+    const reverse=r(after,before);
+    assert.equal(reverse.findings.length,1);
+    assert.ok(has(reverse,'schema-type-compatible','info'));
+  });
+}
+test('OpenAPI 3.1 composed array items require review even when the union looks equivalent',()=>{
+  const before=nested31({type:['string','null']},'response');
+  const after=nested31({anyOf:[{type:'string'},{type:'null'}]},'response');
+  const change=r(before,after);
+  assert.equal(change.findings.length,1);
+  assert.ok(has(change,'schema-composition','review'));
+});
 test('local encoded JSON pointer reference resolves',()=>{const a=api({'/a':{get:op({responses:{'200':{description:'OK',content:{'application/json':{schema:{$ref:'#/components/schemas/a~1b'}}}}}})}});a.components={schemas:{'a/b':{type:'string'}}};const b=structuredClone(a);b.components.schemas['a/b'].type='number';assert.ok(has(r(a,b),'schema-type','breaking'));});
 test('external path reference does not cause removal false positive',()=>{const a=api({'/a':{get:op()}}),b=api({'/a':{$ref:'https://example.invalid/contract.json'}});const x=r(a,b);assert.ok(has(x,'unsupported','review'));assert.equal(x.counts.breaking,0);assert.equal(x.endpoints[0].status,'unresolved');});
 test('external parameter does not cause required-added false positive',()=>{const x=single({parameters:[{$ref:'https://example.invalid/param'}]},{parameters:[{name:'x',in:'query',required:true}]});assert.equal(x.counts.breaking,0);assert.ok(x.counts.review);});
